@@ -38,10 +38,10 @@ jobs:
   grind:
     needs: prepare
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 90
     strategy:
       fail-fast: false
-      max-parallel: 10
+      max-parallel: 20
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
@@ -60,6 +60,3 @@ jobs:
       - name: Upload hasil
         if: always()
         uses: actions/upload-artifact@v4
-        with:
-          name: vperp-wallet-${{ matrix.wallet }}
-          path: results/
