@@ -1,0 +1,65 @@
+name: VPERP grind volume
+on:
+  workflow_dispatch:
+    inputs:
+      wallets:
+        description: 'Wallet list koma, mis. 3,4,5 (satu job per wallet)'
+        required: true
+        default: '3'
+      mode:
+        description: 'taker | maker | status'
+        required: false
+        default: 'taker'
+      rounds:
+        description: 'Maks round-trip per wallet'
+        required: false
+        default: '200'
+      stop_bal:
+        description: 'Berhenti bila saldo perp di bawah ini (reserve hari berikutnya)'
+        required: false
+        default: '60'
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+    steps:
+      - id: set
+        run: |
+          python3 - <<'PY'
+          import json, os
+          wallets=[int(x) for x in "${{ inputs.wallets }}".split(',') if x.strip()]
+          assert wallets and all(1<=w<=50 for w in wallets), wallets
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('matrix='+json.dumps({'wallet':wallets})+'\n')
+          PY
+  grind:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install deps
+        run: npm init -y >/dev/null 2>&1; npm install ethers @msgpack/msgpack
+      - name: Grind wallet ${{ matrix.wallet }}
+        env:
+          VPERP_ENC_KEY: ${{ secrets.VPERP_ENC_KEY }}
+          VPERP_REFERRAL_CODE: NUNOETA
+          VPERP_STOP_BAL: ${{ inputs.stop_bal }}
+          VPERP_OUT_DIR: ${{ github.workspace }}/results
+        run: node grind.mjs ${{ matrix.wallet }} ${{ inputs.mode }} ${{ inputs.rounds }}
+      - name: Upload hasil
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vperp-wallet-${{ matrix.wallet }}
+          path: results/
